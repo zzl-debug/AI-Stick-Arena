@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>AI Stick Arena · 街机格斗</title>
+  <style>
+    :root {
+      --bg0: #07040f; --bg1: #120a22; --panel: rgba(24, 14, 42, 0.78); --line: rgba(255, 140, 220, 0.18);
+      --text: #f4ecff; --muted: #a596c4; --pink: #ff5ab0; --violet: #8b5cff; --cyan: #3cd6ff; --gold: #ffd23f;
+      --p1: #D97757; --p2: #FF3B4E;
+      --display: Impact, "Arial Black", "Segoe UI Black", sans-serif;
+      --cn: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100vh; color: var(--text); font-family: var(--cn);
+      background:
+        radial-gradient(1200px 600px at 50% -10%, rgba(139, 92, 255, 0.28), transparent 60%),
+        radial-gradient(900px 500px at 10% 110%, rgba(255, 90, 176, 0.16), transparent 60%),
+        radial-gradient(900px 500px at 90% 110%, rgba(60, 214, 255, 0.12), transparent 60%),
+        linear-gradient(180deg, var(--bg1), var(--bg0));
+      background-attachment: fixed;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; opacity: 0.08;
+      background-image: linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse at 50% 40%, black 30%, transparent 80%);
+    }
+    .wrap { width: min(1280px, calc(100vw - 32px)); margin: 0 auto; padding: 18px 0 40px; position: relative; }
+
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .logo { display: flex; align-items: baseline; gap: 14px; }
+    .logo h1 {
+      margin: 0; font-family: var(--display); font-style: italic; font-size: 38px; letter-spacing: 1px; line-height: 1;
+      background: linear-gradient(180deg, #ffffff 10%, #ffd6f0 45%, #ff5ab0 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 2px 0 #3a0f3a) drop-shadow(0 0 18px rgba(255, 90, 176, 0.45));
+      transform: skewX(-6deg);
+    }
+    .logo .sub { font-size: 13px; color: var(--muted); letter-spacing: 2px; }
+    .logo .sub b { color: var(--gold); font-weight: 700; }
+
+    .btn {
+      appearance: none; border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text); cursor: pointer;
+      background: rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 8px 14px; font: 600 13px var(--cn);
+      display: inline-flex; align-items: center; gap: 6px; transition: background .15s, border-color .15s, transform .08s;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.3); }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary { border: 0; background: linear-gradient(135deg, var(--pink), var(--violet)); box-shadow: 0 6px 20px rgba(255, 90, 176, 0.35); }
+    .btn.primary:hover { filter: brightness(1.1); }
+    .btn.ghost { background: transparent; }
+
+    .roster { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; margin-bottom: 14px; }
+    .card {
+      position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+      background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(6px); overflow: hidden;
+    }
+    .card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--accent); }
+    .card.right { flex-direction: row-reverse; }
+    .card.right::before { inset: 0 0 0 auto; }
+    .card .tag {
+      font-family: var(--display); font-style: italic; font-size: 26px; color: var(--accent); min-width: 44px; text-align: center;
+      text-shadow: 0 0 14px var(--accent);
+    }
+    .card .info { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .card.right .info { align-items: flex-end; }
+    .card .name { font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card .row { display: flex; gap: 8px; align-items: center; }
+    .card.right .row { flex-direction: row-reverse; }
+    select {
+      appearance: none; background: rgba(0, 0, 0, 0.35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23c8b8ee'/%3E%3C/svg%3E") no-repeat right 10px center;
+      color: var(--text); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; padding: 6px 30px 6px 10px; font: 13px var(--cn); max-width: 240px;
+    }
+    select option { background: #1a0f2c; }
+    .file { position: relative; overflow: hidden; }
+    .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .vs {
+      font-family: var(--display); font-style: italic; font-size: 54px; line-height: 1; padding: 0 6px;
+      background: linear-gradient(180deg, #fff9c4, #ffd23f 50%, #ff6b1a); -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 3px 0 #4a1a08) drop-shadow(0 0 20px rgba(255, 160, 60, 0.5)); transform: skewX(-8deg);
+    }
+
+    .screen {
+      position: relative; padding: 3px; border-radius: 16px;
+      background: linear-gradient(135deg, var(--pink), var(--violet) 45%, var(--cyan));
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(139, 92, 255, 0.25);
+    }
+    canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 13px; background: #0d0a26; }
+    .status {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px;
+      background: rgba(10, 5, 20, 0.7); border: 1px solid var(--line); font-size: 12px; color: #d8c8ff; pointer-events: none;
+      transition: opacity .3s;
+    }
+    .status.hide { opacity: 0; }
+
+    .controls {
+      display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 14px; border-radius: 14px;
+      background: var(--panel); border: 1px solid var(--line);
+    }
+    .play {
+      width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer; flex: none;
+      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; font-size: 16px;
+      box-shadow: 0 4px 16px rgba(255, 90, 176, 0.4);
+    }
+    .time { font: 600 13px ui-monospace, Consolas, monospace; color: var(--muted); min-width: 108px; text-align: center; }
+    input[type=range] { flex: 1; appearance: none; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); outline: none; }
+    input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 90, 176, 0.45); cursor: pointer; }
+    .seg { display: inline-flex; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 9px; overflow: hidden; }
+    .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 10px; font: 600 12px var(--cn); cursor: pointer; }
+    .seg button.on { background: rgba(255, 90, 176, 0.25); color: #fff; }
+    .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+    .toggle input { accent-color: var(--pink); }
+    .seed { width: 108px; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; padding: 6px 8px; font: 12px ui-monospace, Consolas, monospace; }
+
+    .stats { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 14px; margin-top: 14px; }
+    .panel { padding: 14px 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+    .panel h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: 1px; }
+    .stat { display: grid; grid-template-columns: 72px 1fr 44px; align-items: center; gap: 8px; font-size: 12px; margin: 6px 0; }
+    .stat .bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .stat .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+    .stat b { text-align: right; font-family: ui-monospace, Consolas, monospace; }
+    .result { text-align: center; }
+    .result .big { font-family: var(--display); font-style: italic; font-size: 34px; letter-spacing: 1px; margin: 6px 0 2px; }
+    .result .small { color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .keys { margin-top: 12px; text-align: center; color: #7d6fa0; font-size: 12px; }
+    kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 11px ui-monospace, Consolas, monospace; color: #d8c8ff; }
+
+    dialog { width: min(820px, 92vw); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: #140b24; color: var(--text); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7); }
+    dialog::backdrop { background: rgba(4, 2, 10, 0.75); backdrop-filter: blur(3px); }
+    .dlg-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+    .dlg-head b { font-size: 15px; }
+    .dlg-head span { color: var(--muted); font-size: 12px; }
+    dialog textarea { display: block; width: calc(100% - 36px); height: 420px; margin: 14px 18px; resize: vertical; background: #0b0616; color: #e4dcff; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; padding: 12px; font: 12px/1.6 ui-monospace, Consolas, monospace; }
+    .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
+  </style>
+  <script defer src="dist/worker-source.js"></script>
+  <script defer src="dist/fighters-bundle.js"></script>
+  <script defer src="dist/prompt-bundle.js"></script>
+  <script defer src="src/views.js"></script>
+  <script defer src="src/render.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">
+        <h1>AI STICK ARENA</h1>
+        <div class="sub"><b>v3</b> · AI 设计角色 · 街机格斗</div>
+      </div>
+      <button class="btn primary" id="promptBtn">✦ 复制 AI 参赛提示词</button>
+    </header>
+
+    <section class="roster">
+      <div class="card" id="card0" style="--accent: var(--p1)">
+        <div class="tag">1P</div>
+        <div class="info">
+          <div class="name" id="name0">—</div>
+          <div class="row">
+            <select id="pick0"></select>
+            <label class="btn file">导入 .js<input id="file0" type="file" accept=".js,text/javascript"></label>
+          </div>
+        </div>
+      </div>
+      <div class="vs">VS</div>
+      <div class="card right" id="card1" style="--accent: var(--p2)">
+        <div class="tag">2P</div>
+        <div class="info">
+          <div class="name" id="name1">—</div>
+          <div class="row">
+            <select id="pick1"></select>
+            <label class="btn file">导入 .js<input id="file1" type="file" accept=".js,text/javascript"></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="screen">
+      <canvas id="stage" width="1280" height="720"></canvas>
+      <div class="status" id="status">初始化中…</div>
+    </div>
+
+    <div class="controls">
+      <button class="play" id="playBtn" title="播放 / 暂停">❚❚</button>
+      <div class="time" id="time">00:00 / 00:00</div>
+      <input id="scrub" type="range" min="0" max="0" value="0">
+      <div class="seg" id="speed">
+        <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button>
+      </div>
+      <label class="toggle"><input id="overlay" type="checkbox"> 判定框</label>
+      <input class="seed" id="seed" type="number" value="20261220" title="随机种子">
+      <button class="btn primary" id="restartBtn">⟳ 开战</button>
+    </div>
+
+    <section class="stats">
+      <div class="panel" id="stat0" style="--accent: var(--p1)"><h3>1P 数据</h3><div class="list"></div></div>
+      <div class="panel result" id="resultPanel"><h3>对局</h3><div class="big" id="resultBig">—</div><div class="small" id="resultSmall">比赛进行中</div></div>
+      <div class="panel" id="stat1" style="--accent: var(--p2)"><h3>2P 数据</h3><div class="list"></div></div>
+    </section>
+    <div class="keys"><kbd>Space</kbd> 播放/暂停 · <kbd>←</kbd><kbd>→</kbd> 逐帧 · <kbd>R</kbd> 重赛 · <kbd>B</kbd> 判定框</div>
+  </div>
+
+  <dialog id="promptDlg">
+    <div class="dlg-head"><b>AI 参赛提示词</b><span>已尝试复制到剪贴板，也可以手动全选复制</span></div>
+    <textarea id="promptText" readonly></textarea>
+    <div class="dlg-actions">
+      <button class="btn" id="copyAgainBtn">复制全部</button>
+      <button class="btn primary" id="closeDlgBtn">关闭</button>
+    </div>
+  </dialog>
+</body>
+</html>
