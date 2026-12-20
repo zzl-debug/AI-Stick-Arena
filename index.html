@@ -158,6 +158,7 @@
   <script defer src="dist/prompt-bundle.js"></script>
   <script defer src="src/views.js"></script>
   <script defer src="src/render.js"></script>
+  <script defer src="src/audio.js"></script>
   <script defer src="src/app.js"></script>
 </head>
 <body>
@@ -207,6 +208,8 @@
         <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button>
       </div>
       <label class="toggle"><input id="overlay" type="checkbox"> 判定框</label>
+      <label class="toggle"><input id="sound" type="checkbox" checked> 音效</label>
+      <label class="toggle"><input id="commentary" type="checkbox" checked> 解说</label>
       <input class="seed" id="seed" type="number" value="20261220" title="随机种子">
       <button class="btn primary" id="restartBtn">⟳ 开战</button>
     </div>
@@ -221,7 +224,7 @@
       <div class="fd-grid"><div id="fd0" style="--accent: var(--p1)"></div><div id="fd1" style="--accent: var(--p2)"></div></div>
       <p class="fd-help">命中 / 被防：招式结束后攻击方领先的帧数，正数表示攻击方先能动。被防 −6 以下通常会被对手确反。<br>⚠ 表示超出引擎预算、已被自动削弱的地方（伤害、判定距离、无敌帧、被防有利等）。</p>
     </details>
-    <div class="keys"><kbd>Space</kbd> 播放/暂停 · <kbd>←</kbd><kbd>→</kbd> 逐帧 · <kbd>R</kbd> 重赛 · <kbd>B</kbd> 判定框</div>
+    <div class="keys"><kbd>Space</kbd> 播放/暂停 · <kbd>←</kbd><kbd>→</kbd> 逐帧 · <kbd>R</kbd> 重赛 · <kbd>B</kbd> 判定框 · <kbd>M</kbd> 音效</div>
   </div>
 
   <dialog id="promptDlg">

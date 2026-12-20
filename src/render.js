@@ -419,7 +419,105 @@ const ArenaRender = (() => {
       drawHUD(frames, idx, defs, cfg);
       drawCombos(frames, idx, defs);
       drawBanners(frames, idx, defs);
+      if (st.commentary !== false) drawCommentary(frames, idx, defs);
       drawFlash(frames, idx);
+    }
+
+    // ---------- commentary: one plain-language line explaining the latest key exchange ----------
+
+    const LINE_FRAMES = 170;
+
+    function explain(frames, k, e, defs) {
+      const name = i => defs[i].meta.name;
+      const color = i => defs[i].meta.colors[0];
+      const prev = frames[k - 1] || frames[k];
+      const moveName = (i, f = prev) => {
+        const mv = f.p[i].mv;
+        const m = mv && defs[i].moves[mv.id];
+        return m ? `「${m.name}」` : '';
+      };
+      switch (e.type) {
+        case 'hit': {
+          const A = name(e.owner), B = name(e.target), c = color(e.owner);
+          const before = prev.p[e.target];
+          if (e.ko) return { tag: 'K.O.', color: '#ff4d6a', text: `${A} 用「${e.name}」击倒 ${B}`, pri: 5 };
+          if (e.throw) {
+            return before.st === 'guard' || before.st === 'guard_low' || before.st === 'blockstun'
+              ? { tag: '投破防', color: '#9fd0ff', text: `${B} 一直防御，被 ${A} 的投技「${e.name}」抓住——投技无法防御`, pri: 4 }
+              : { tag: '投', color: '#9fd0ff', text: `${A} 贴身用「${e.name}」抓住 ${B}`, pri: 3 };
+          }
+          if (e.combo >= 3) {
+            let start = k;
+            for (let j = k - 1; j >= Math.max(0, k - 400); j--) {
+              const h = frames[j].ev.find(x => x.type === 'hit' && x.owner === e.owner);
+              if (h && h.combo === 1) { start = j; break; }
+            }
+            const first = frames[start].ev.find(x => x.type === 'hit' && x.owner === e.owner);
+            const how = first && first.punish ? '确反起手，' : first && first.counter ? '打康起手，' : '';
+            return { tag: `${e.combo} 连击`, color: c, text: `${how}${A} 用取消把招式接成连段，累计 ${e.comboDamage} 伤害`, pri: 4 };
+          }
+          if (e.punish) return { tag: '确反', color: '#ffd23f', text: `${B} 的${moveName(e.target) || '招式'}收招有破绽，被 ${A} 抓住反击`, pri: 4 };
+          if (e.counter) return { tag: '打康', color: '#ff9a3d', text: `${B} 出${moveName(e.target) || '招'}的前摇中被 ${A} 抢先打断，伤害 +20%`, pri: 4 };
+          const atkMove = defs[e.owner].moves[(prev.p[e.owner].mv || {}).id];
+          if (before.y > 20 && atkMove && atkMove.stance !== 'air' && frames[k].p[e.owner].y < 40)
+            return { tag: '对空', color: c, text: `${B} 跳过来，被 ${A} 的「${e.name}」打下来`, pri: 3 };
+          if (atkMove && atkMove.guard === 'low' && before.st === 'guard')
+            return { tag: '下段', color: c, text: `${B} 站着防御，挡不住 ${A} 的下段「${e.name}」——要蹲防`, pri: 3 };
+          if (atkMove && atkMove.guard === 'high' && before.st === 'guard_low')
+            return { tag: '上段', color: c, text: `${B} 蹲着防御，挡不住 ${A} 的上段「${e.name}」——要站防`, pri: 3 };
+          if (e.launch) return { tag: '浮空', color: c, text: `${A} 的「${e.name}」把 ${B} 打上天，可以继续追打`, pri: 2 };
+          if (e.combo === 2) return { tag: '连段', color: c, text: `${A} 命中后立刻取消出下一招，${B} 来不及防`, pri: 2 };
+          return null;
+        }
+        case 'block': {
+          const A = name(e.owner), B = name(e.target);
+          if (e.kind === 'special' || e.kind === 'super')
+            return { tag: '防住', color: '#7fc8ff', text: `${B} 挡下 ${A} 的「${e.name}」，${A} 收招时可能被反打`, pri: 2 };
+          return null;
+        }
+        case 'tech': return { tag: '拆投', color: '#9fd0ff', text: '双方同时出投，互相弹开', pri: 3 };
+        case 'clash': return { tag: '相杀', color: '#ffffff', text: '两个飞行道具撞在一起，互相抵消', pri: 1 };
+        case 'super': return { tag: '超必杀', color: color(e.owner), text: `${name(e.owner)} 消耗气槽发动「${e.name}」`, pri: 4 };
+        case 'round_end':
+          if (e.reason === 'TIME') return { tag: '时间到', color: '#ffd23f', text: e.winner >= 0 ? `剩余血量更多的 ${name(e.winner)} 拿下这一局` : '血量相同，平局', pri: 5 };
+          return null;
+        default: return null;
+      }
+    }
+
+    function drawCommentary(frames, idx, defs) {
+      // An important line holds the screen for a while; only equal or higher priority lines may replace it.
+      let line = null, at = -1;
+      for (let k = Math.max(1, idx - LINE_FRAMES); k <= idx; k++) {
+        for (const e of frames[k].ev) {
+          const l = explain(frames, k, e, defs);
+          if (!l) continue;
+          if (!line || l.pri >= line.pri || k - at > 40 + line.pri * 15) { line = l; at = k; }
+        }
+      }
+      if (!line) return;
+      const age = idx - at;
+      const a = clamp(Math.min(0.6 + age / 8, (LINE_FRAMES - age) / 20), 0, 1);
+      if (a <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = `900 17px ${FONT_CN}`;
+      const tw = ctx.measureText(line.tag).width + 22;
+      ctx.font = `600 17px ${FONT_CN}`;
+      const bw = ctx.measureText(line.text).width + 28;
+      const w = tw + bw, h = 38, x = (W - w) / 2, y = H - 64 + (1 - Math.min(1, age / 6)) * 8;
+      ctx.fillStyle = 'rgba(10,5,22,0.78)';
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+      ctx.fillStyle = line.color;
+      ctx.beginPath(); ctx.roundRect(x, y, tw, h, [10, 0, 0, 10]); ctx.fill();
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#12091f';
+      ctx.font = `900 17px ${FONT_CN}`;
+      ctx.fillText(line.tag, x + 11, y + h / 2 + 1);
+      ctx.fillStyle = '#f4ecff';
+      ctx.font = `600 17px ${FONT_CN}`;
+      ctx.fillText(line.text, x + tw + 14, y + h / 2 + 1);
+      ctx.restore();
     }
 
     // ---------- fighters ----------

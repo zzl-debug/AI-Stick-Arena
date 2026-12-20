@@ -3,6 +3,8 @@
 (function () {
   const $ = id => document.getElementById(id);
   const renderer = ArenaRender.create($('stage'));
+  const audio = ArenaAudio.create();
+  let heardIdx = -1;
   const statusEl = $('status');
   const scrub = $('scrub');
   const pickEls = [$('pick0'), $('pick1')];
@@ -103,6 +105,7 @@
     simWorker = new Worker(workerUrl);
     const seed = (parseInt($('seed').value, 10) || 20261220) >>> 0;
     const sources = [f0.source, f1.source];
+    heardIdx = -1;
     M = { gen, frames: [], defs: null, cfg: null, done: false, summary: null, play: 0, draws: new Map(), pending: new Set(), inflight: false, drawReady: false, drawErrors: [null, null], seed };
     playing = true;
     $('playBtn').textContent = '❚❚';
@@ -211,10 +214,12 @@
         scrub.value = String(Math.floor(M.play));
       }
       const idx = Math.max(0, Math.min(maxF, Math.floor(M.play)));
+      if (playing && idx > heardIdx) audio.playFrames(M.frames, heardIdx, idx, M.defs);
+      heardIdx = idx;
       requestDraws();
       renderer.render({
         frames: M.frames, idx, defs: M.defs, cfg: M.cfg,
-        getDraw, overlay: $('overlay').checked
+        getDraw, overlay: $('overlay').checked, commentary: $('commentary').checked
       });
       $('time').textContent = `${fmt(idx)} / ${fmt(maxF)}${M.done ? '' : '…'}`;
     }
@@ -275,7 +280,12 @@
     else if (ev.code === 'ArrowLeft') { ev.preventDefault(); stepFrame(-1); }
     else if (ev.code === 'KeyR') startMatch();
     else if (ev.code === 'KeyB') $('overlay').checked = !$('overlay').checked;
+    else if (ev.code === 'KeyM') { $('sound').checked = !$('sound').checked; audio.enabled = $('sound').checked; }
   });
+  $('sound').addEventListener('change', () => { audio.enabled = $('sound').checked; });
+  for (const type of ['pointerdown', 'keydown']) {
+    document.addEventListener(type, () => { if (audio.enabled) audio.unlock(); }, { capture: true });
+  }
 
   async function copyPrompt() {
     const text = window.ARENA_PROMPT || '';

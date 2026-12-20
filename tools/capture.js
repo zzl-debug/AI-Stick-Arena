@@ -20,7 +20,7 @@ const edgePath = [
 const port = 9240 + (process.pid % 50);
 const userDataDir = path.join(os.tmpdir(), 'arena-v3-shot-' + process.pid);
 const child = spawn(edgePath, [
-  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
+  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
   '--window-size=1360,1300', `--remote-debugging-port=${port}`, `--user-data-dir=${userDataDir}`, fileUrl
 ], { stdio: 'ignore' });
 
@@ -102,6 +102,15 @@ async function main() {
   }
   await evalJs(`window.__arena.seek(${picks.hit >= 0 ? picks.hit : 300})`);
   await evalJs(`document.getElementById('frameData').open = true`);
+  const audioCheck = await evalJs(`(async () => {
+    try {
+      const a = ArenaAudio.create(); a.unlock(); await new Promise(r => setTimeout(r, 200));
+      const M = window.__arena.state(); const seen = new Set();
+      for (let k = 0; k < M.frames.length; k += 4) { a.playFrames(M.frames, k - 4, k, M.defs); M.frames[k].ev.forEach(e => seen.add(e.type)); }
+      return 'ok ' + [...seen].sort().join(',');
+    } catch (e) { return 'FAIL ' + e.message; }
+  })()`);
+  console.log('AUDIO', audioCheck);
   await sleep(400);
   const full = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   fs.writeFileSync(path.join(outDir, 'page.png'), Buffer.from(full.result.data, 'base64'));
