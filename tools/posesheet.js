@@ -11,7 +11,9 @@ const variant = require('@jitl/quickjs-wasmfile-release-sync').default;
 const { loadFighter } = require('../src/runner.js');
 const FightEngine = require('../src/engine.js');
 
-const id = process.argv[2] || 'claude';
+const arg = process.argv[2] || 'claude';
+const id = arg;
+const tag = path.basename(arg, '.js');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function view(state, extra = {}) {
@@ -24,7 +26,7 @@ function view(state, extra = {}) {
 
 async function main() {
   const QJS = await newQuickJSWASMModuleFromVariant(variant);
-  const src = fs.readFileSync(path.join(__dirname, '../fighters', id + '.js'), 'utf8');
+  const src = fs.readFileSync(fs.existsSync(id) ? id : path.join(__dirname, '../fighters', id + '.js'), 'utf8');
   const l = loadFighter(QJS, src, 1, 0);
   if (!l.ok) throw new Error(l.error);
   const def = FightEngine.normFighter(l.def, 0);
@@ -66,7 +68,7 @@ async function main() {
   const perPage = 18;
   const pages = [];
   for (let k = 0; k < cells.length; k += perPage) pages.push(cells.slice(k, k + perPage));
-  for (let pi = 0; pi < pages.length; pi++) await renderPage(pages[pi], renderJs, `../shots/poses_${id}_${pi + 1}.png`);
+  for (let pi = 0; pi < pages.length; pi++) await renderPage(pages[pi], renderJs, `../shots/poses_${tag}_${pi + 1}.png`);
   console.log('pages', pages.length, 'cells', cells.length);
 }
 

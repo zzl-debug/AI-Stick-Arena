@@ -10,7 +10,7 @@ const ArenaViews = require('../src/views.js');
 
 async function duel(a, b, seed, { checkDraw = false } = {}) {
   const QJS = await newQuickJSWASMModuleFromVariant(variant);
-  const src = id => fs.readFileSync(path.join(__dirname, '../fighters', id + '.js'), 'utf8');
+  const src = id => fs.readFileSync(fs.existsSync(id) ? id : path.join(__dirname, '../fighters', id + '.js'), 'utf8');
   const sources = [src(a), src(b)];
   const t0 = Date.now();
   const r = runMatch(QJS, sources, seed);

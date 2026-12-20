@@ -10,7 +10,10 @@
   const pickEls = [$('pick0'), $('pick1')];
   const fileEls = [$('file0'), $('file1')];
 
-  const BUILTIN_LABELS = { claude: 'Claude · 星芒书灵', ninja: '影刃·隼 · 疾风忍者' };
+  const BUILTIN_LABELS = {
+    claude: 'Claude · 星芒书灵', ninja: '影刃·隼 · 疾风忍者',
+    gpt: 'GPT·织答（GPT 按提示词设计）', gemini: 'Gemini·双子（Gemini 按提示词设计）', grok: 'Grok · 好奇格斗核（Grok 按提示词设计）'
+  };
   const registry = new Map();
   for (const [id, source] of Object.entries(window.ARENA_FIGHTERS || {})) {
     registry.set(id, { id, label: BUILTIN_LABELS[id] || id, source });

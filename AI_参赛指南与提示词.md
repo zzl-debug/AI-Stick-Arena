@@ -19,7 +19,7 @@ AI 选手只需提交**一个 JS 文件**，自己设计角色外形、招式帧
 - 每帧引擎调用你的 think(view, mem) 取一个动作字符串。
 - 反应延迟：你看到的对手信息是 12 帧之前的（自己的信息是实时的）。所以起手少于 12 帧的招式无法“看到再防”，只能预判——这就是博弈。
 - 招式三段：startup（前摇）→ active（判定）→ recovery（收招）。收招期间被打 = 确反（PUNISH）；在对方出招前摇中打中 = 打康（COUNTER，伤害 +20%、硬直 +25%）。
-- 防御：guard 防上段与中段，guard_low 防下段与中段（mid 两种都能防）。guard:'high' 的招（跳攻击、头顶技）必须站防，guard:'low' 必须蹲防，'unblockable' 防不住。防御时 special/super 会被削少量血（chip）。
+- 防御：guard 防上段与中段，guard_low 防下段与中段（mid 两种都能防）。guard:'high' 的招（跳攻击、头顶技）必须站防，guard:'low' 必须蹲防，'unblockable' 防不住。防御时会被削少量血（chip，默认只有 special/super 有）。
 - 三角克制：打击 > 投（投的前摇被打断）；投 > 防御（投技无法防御）；防御 > 打击。双方同时投 = 拆投。
 - 取消（cancel）：招式打中或被防后，在判定结束后 10 帧内输入另一招即可取消收招，形成连段。默认 normal 可取消成 special/super，special 可取消成 super；也可用 cancel 字段自定义（招式 id 或 kind 列表）。
 - 连段：对方处于受击硬直时继续命中会累加连击数；伤害有补正（越往后越低），硬直会逐渐衰减。launch 招把对手打上天，可以空中追打（浮空追击有上限）。knockdown 招把对手击倒，对手倒地起身期间无敌。
@@ -79,6 +79,34 @@ body 默认值：width 46(碰撞宽度, 24~140) height 130(60~220) crouchHeight 
 - 判定框最远到身前：normal 170、throw 90、special 300、super 420 像素（飞行道具不限）。
 - 无敌只给 special（最多 10 帧）和 super（最多 20 帧）；带无敌的招收招至少 18 帧（被防必吃确反）。
 - 地面招被防后攻击方最多 +3 帧有利：blockstun ≤ (招式总帧数 − 判定框结束帧) + 3。
+细则（容易搞错的地方）：
+- 帧号从 1 开始、两端都包含：招式第 1 帧就是出招的第一帧；判定段 = 第 startup+1 帧 ~ 第 startup+active 帧。hitboxes.frames、motion.frames、invuln 都用这个编号。
+- 省略字段的默认值：kind 'normal'；stance 'stand'；startup 5；active 3；recovery 10；damage 40；hitstun 12+damage/8；blockstun 0.7×hitstun；guard 'mid'（空中招默认 'high'）；knockback 5；launch 0；knockdown false；hitstop 5+damage/30；chip normal/throw 为 0、special 0.15、super 0.25（也可以自己填，normal 填了同样会削血）；hitbox x40 y70 w40 h30。
+- projectile 默认：frame=startup+1，x60 y80，vx8 vy0 gravity0，w40 h30，life90，hits1，hitGap6；damage、hitstun 没写就继承本招，其余攻击属性（knockback、launch、knockdown 等）不继承、用默认值，guard 默认 'mid'。x、y、vx 都按「面朝方向为 +x」填写，引擎会自动镜像。
+- knockback 是对手被推开的初速度，之后每帧乘 0.8 衰减，总位移约为 knockback×5 像素；版边推不动时反推到攻击方身上。
+- 空中招落地即中断，进入 6 帧落地硬直。
+- 预算里的「距离」= 判定框最远边 x + w/2；enemyMoves 的 reach 也是这个值。「被防 +3」只约束地面招，不约束空中招和飞行道具。
+- 取消窗口：本招已打中或被防（不含投）之后，从判定段第一帧起，到最后一个判定框结束后 10 帧内，都可以输入下一招来取消；self.canCancel 就表示此刻能取消。
+- 不能行动时返回招式 id 会进入 6 帧输入缓冲，可行动后立刻发出；不想出招就返回 'idle' 或 null。
+- view 里的 x、vx 都是世界坐标（+x 向右，与 facing 无关）；distance = |对手x − 自己x|（对手为 12 帧前的位置）；projectiles 的坐标也是世界坐标。draw 收到的 v.vx 则是「向前为正」。
+- 名字长度按字符数计算（中英文都算 1）。
+- 每帧 400 条指令按基础绘图调用计数：一次 Rig.draw 约 6 条，push/pop/translate 等也各算 1 条，超出部分会被丢弃。poly/circle/oval 的 alpha 同时作用于填充和描边。
+- 沙箱里没有 import、DOM、网络；Math.random、Rig、g 都已注入，直接用。
+- body 取值范围：walkSpeed/backSpeed 1~8，dashSpeed 3~20，dashFrames/backdashFrames 6~30，jumpSpeed 8~24，jumpForward 0~10，gravity 0.3~1.6，超出会被夹到边界。
+- 同一招里给 move 和 projectile 都写 damage 没问题：预算只统计判定框和 projectile 的伤害；move 上的 damage 只作为判定框/道具没写时的默认值。被防 +3 的约束按每个判定框各自的结束帧计算。
+- 用 motion 的 dy 把自己带上天的地面招（升龙类）：出招期间 self.airborne 为 true，招式照常走完；结束时如果还在空中就进入 fall（下落，不能行动）直到落地。这种招仍然可以按 cancel 规则取消。「落地即中断」只针对 stance:'air' 的招。
+- 投技抓住后：双方定住 24 帧（此时 v.move.connected === 'throw'，投方无敌），然后按 fling 把对手扔出去并结算伤害。
+- 输入缓冲：缓冲中的招式在可行动时自动发出，期间返回 'idle' 不会取消它，只有新的招式/跳/冲刺会覆盖它。
+- 道具相撞：每次重叠双方各扣 1 次 hits，所以 2 段道具能吃掉 1 段道具继续飞。
+- view 的 guard 字段为 'high' | 'low' | null；enemyMoves 里 projectile 是布尔值，invuln 是 [起, 止] 或 null，纯飞行道具招的 reach 为 null。
+
+【draw 的坐标与角度约定】
+- 原点永远是脚底（空中也一样，引擎按角色高度整体平移）。
+- 所有 g 的角度（rotate、oval 的 angle、arc 的 start/end）都是弧度：0 = 面朝方向(+x)，正值 = 逆时针（从前方转向上方）。
+- g.text 以 (x, y) 为水平居中点、y 为文字基线，文字不会被镜像。
+- 引擎会整体旋转/倾斜你的画面来表现受击后仰、被打飞旋转、倒地躺平和起身，你只需画「挨打姿势」，不要自己再转。
+- 顿帧和超必杀暂停期间 v.move.frame 不前进，但 v.tick 继续增加（可以用 v.tick 做持续闪烁）。
+- Rig 的角度单位是度；lean、head 正值 = 向前倾；handFAngle 等与四肢同一套角度约定。Rig.lerp：只有一边有的键保留那一边的值，非数字字段（如 ground）取 b 的值。
 throw（投技）：判定框碰到对手身体就抓住，无法防御，只能在地面抓地面上的人；判定框要短（x≈48,w≈50，只比身体接触远一点）。
 
 【五、think 的输入 view】
@@ -137,6 +165,7 @@ Rig 骨架助手（全局可用，推荐人形角色使用）：
 drawProjectile(g, p, v)：原点=道具中心，+x=飞行方向。p = { id, moveId, age, vx, vy, w, h }。
 
 【七、打法建议（观赏性 = 博弈）】
+- 只进攻不防守的角色既不好看也不稳：因为有 12 帧反应延迟，“看到再防”对快招来不及，近身时要主动混入预防（guard / guard_low 持续 10 帧左右）。观众最爱看的是“防住 → 确反”和“防太久 → 被投”这类你来我往；如果对手总在防，就用投技和下段/上段去破。
 - 准备一套“确认连段”：轻攻击 → 看 self.canCancel && self.move.connected==='hit' 再接必杀/超必杀；被防住就停手或换投。
 - 根据 enemyMoves 的 guard 字段选择站防/蹲防；对手收招（enemy.move.phase==='recovery'）时用快招确反。
 - 不要无脑连发同一招；混合前进、后退、防御、投、下段、跳入，并让意图持续若干帧（突然改主意太频繁看起来像抽搐）。
