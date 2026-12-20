@@ -9,10 +9,10 @@ const C = {
 const RAYS = [1.0, 0.74, 0.9, 0.68, 0.97, 0.8, 0.93, 0.7, 0.88, 0.78, 1.0, 0.72];
 
 const IDLE = { lean: 12, head: 4, armF: [58, 92], armB: [32, 112], legF: [34, -46], legB: [-30, -14] };
-const CROUCH = { lean: 22, head: -10, armF: [60, 95], armB: [40, 105], legF: [62, -112], legB: [12, -88] };
+const CROUCH = { lean: 30, head: -6, armF: [70, 88], armB: [52, 100], legF: [78, -128], legB: [-26, -78] };
 const JUMP = { lean: 8, armF: [70, 70], armB: [-30, 70], legF: [70, -110], legB: [20, -100], ground: false };
 const GUARD = { lean: 2, head: 14, armF: [78, 96], armB: [66, 104], legF: [30, -44], legB: [-30, -12] };
-const GUARD_LOW = { lean: 18, head: -6, armF: [80, 80], armB: [65, 90], legF: [62, -112], legB: [12, -88] };
+const GUARD_LOW = { lean: 20, head: 6, armF: [84, 84], armB: [70, 96], legF: [74, -124], legB: [-26, -78] };
 const HURT = { lean: -24, head: -22, armF: [-25, 30], armB: [-55, 20], legF: [14, -8], legB: [-26, 0] };
 const DASH = { lean: 28, armF: [-40, 40], armB: [-60, 30], legF: [50, -60], legB: [-40, -20] };
 const WIN = { lean: 0, head: 6, armF: [168, 6], armB: [-20, 60], legF: [10, -4], legB: [-10, 0] };
@@ -153,7 +153,11 @@ export default {
       return null;
     }
     mem.jabs = 0;
-    if (s.state === 'knockdown' || s.state === 'wakeup') return R < 0.2 ? 'star_rise' : 'guard_low';
+    if (s.state === 'knockdown' || s.state === 'wakeup') {
+      if (!mem.wake) mem.wake = R < 0.25 ? 'star_rise' : R < 0.65 ? 'guard_low' : 'guard';
+      return mem.wake;
+    }
+    mem.wake = null;
     if (s.state === 'hitstun' || s.state === 'blockstun') return guardFor(em);
     if (s.airborne) {
       if (s.canAct && d < 135 && s.vy < 3) return 'jump_kick';
@@ -163,7 +167,11 @@ export default {
 
     if (t - mem.hookHit < 45) return d < 105 ? 'straight' : 'forward';
 
-    if (e.airborne && d < 175 && e.y > 20) return d < 125 && R < 0.85 ? 'star_rise' : 'guard';
+    if (!e.airborne) mem.aa = null;
+    if (e.airborne && d < 175 && e.y > 20) {
+      if (!mem.aa) mem.aa = R < 0.5 ? 'star_rise' : R < 0.8 ? 'guard' : 'dash_back';
+      return mem.aa === 'star_rise' && d >= 125 ? 'guard' : mem.aa;
+    }
 
     const shot = v.projectiles.find(q => !q.mine && Math.sign(s.x - q.x) === Math.sign(q.vx) && Math.abs(q.x - s.x) < 280);
     if (shot) return Math.abs(shot.x - s.x) > 150 && R < 0.3 ? 'jump_forward' : 'guard_low';

@@ -108,7 +108,7 @@ export default {
   init(ctx) {
     const em = {};
     for (const m of ctx.enemyMoves) em[m.id] = m;
-    return { em, intent: null, until: 0, chain: 0, lastStar: -999, lastWhirl: -999 };
+    return { em, intent: null, until: 0, chain: 0, lastStar: -999, lastWhirl: -999, airPlan: null };
   },
 
   think(v, mem) {
@@ -130,14 +130,20 @@ export default {
       return null;
     }
     mem.chain = 0;
-    if (s.state === 'knockdown' || s.state === 'wakeup') return R < 0.5 ? 'guard_low' : 'guard';
+    if (s.state === 'knockdown' || s.state === 'wakeup') {
+      if (!mem.wake) mem.wake = R < 0.5 ? 'guard_low' : R < 0.8 ? 'guard' : 'dash_back';
+      return mem.wake;
+    }
+    mem.wake = null;
     if (s.state === 'hitstun' || s.state === 'blockstun') return guardFor(em);
     if (s.airborne) {
       if (!s.canAct) return null;
-      if (d > 90 && d < 260 && s.y > 70 && R < 0.5) return 'dive_kick';
-      if (d < 150 && s.vy < 4) return 'air_slash';
+      if (mem.airPlan === null) mem.airPlan = R < 0.35 ? 'dive' : R < 0.85 ? 'slash' : 'none';
+      if (mem.airPlan === 'dive' && d > 90 && d < 260 && s.y > 70) return 'dive_kick';
+      if (mem.airPlan !== 'none' && d < 150 && s.vy < 4) return 'air_slash';
       return null;
     }
+    mem.airPlan = null;
     if (!s.canAct) return null;
 
     if (e.airborne && d < 170 && e.y > 30) return R < 0.5 ? 'guard' : 'dash_back';
