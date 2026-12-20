@@ -101,6 +101,7 @@ async function main() {
     saved.push(name);
   }
   await evalJs(`window.__arena.seek(${picks.hit >= 0 ? picks.hit : 300})`);
+  await evalJs(`document.getElementById('frameData').open = true`);
   await sleep(400);
   const full = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   fs.writeFileSync(path.join(outDir, 'page.png'), Buffer.from(full.result.data, 'base64'));

@@ -45,7 +45,7 @@ export default {
   moves: {
     jab: {
       name: '轻拳', kind: 'normal', startup: 4, active: 2, recovery: 7,
-      damage: 30, hitstun: 15, blockstun: 11, knockback: 3,
+      damage: 30, hitstun: 15, blockstun: 10, knockback: 3,
       hitboxes: [{ x: 50, y: 98, w: 38, h: 20 }],
       cancel: ['jab', 'straight', 'special', 'super'], fx: { style: 'strike', color: C.cream }
     },

@@ -121,7 +121,8 @@
           $('card' + i).style.setProperty('--accent', meta.colors[0]);
           $('stat' + i).style.setProperty('--accent', meta.colors[0]);
         }
-        status('');
+        const warnings = renderFrameData(msg.defs, msg.reports);
+        status(warnings ? `⚠ ${warnings} 处招式超出预算，已自动削弱（见下方招式表）` : '', warnings > 0);
       } else if (msg.type === 'frames') {
         for (const f of msg.frames) M.frames.push(f);
         scrub.max = String(M.frames.length - 1);
@@ -159,6 +160,35 @@
     $('resultBig').textContent = w >= 0 ? `${s.players[w].name} 胜` : '平局';
     $('resultBig').style.color = w >= 0 ? M.defs[w].meta.colors[0] : '#fff';
     $('resultSmall').innerHTML = `回合 ${s.result.wins[0]} : ${s.result.wins[1]} · 共 ${s.result.rounds} 回合<br>对局时长 ${(s.frames / 60).toFixed(1)} 秒 · 种子 ${s.seed}`;
+  }
+
+  const KIND_LABEL = { normal: '普通', special: '必杀', super: '超必杀', throw: '投' };
+  const GUARD_LABEL = { mid: '中段', low: '下段', high: '上段', unblockable: '不可防', throw: '投' };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  function renderFrameData(defs, reports) {
+    let warnings = 0;
+    for (let i = 0; i < 2; i++) {
+      const adv = (v, block) => {
+        if (v === null) return '<td>—</td>';
+        const cls = block && v <= -6 ? 'bad' : v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+        return `<td class="${cls}">${v > 0 ? '+' : ''}${v}</td>`;
+      };
+      const rows = reports[i].map(r => {
+        warnings += r.notes.length;
+        const inv = r.invuln ? ` <span title="无敌帧">★${r.invuln[0]}~${r.invuln[1]}</span>` : '';
+        return `<tr><td>${esc(r.name)}${inv}</td><td class="kind-${r.kind}">${KIND_LABEL[r.kind]}</td>` +
+          `<td>${r.startup}</td><td>${r.active}</td><td>${r.recovery}</td><td>${r.damage}</td>` +
+          adv(r.onHit, false) + adv(r.onBlock, true) +
+          `<td>${r.projectile ? '飞行道具' : GUARD_LABEL[r.guard]}</td></tr>` +
+          r.notes.map(n => `<tr class="note"><td colspan="9">⚠ ${esc(n)}</td></tr>`).join('');
+      }).join('');
+      const el = $('fd' + i);
+      el.style.setProperty('--accent', defs[i].meta.colors[0]);
+      el.innerHTML = `<h4>${i + 1}P · ${esc(defs[i].meta.name)}</h4><table class="fd"><thead><tr><th>招式</th><th>类型</th><th>起手</th><th>判定</th><th>收招</th><th>伤害</th><th>命中</th><th>被防</th><th>段位</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    $('fdWarn').textContent = warnings ? `⚠ ${warnings} 处被预算调整` : '';
+    return warnings;
   }
 
   // ---------- playback ----------
@@ -208,6 +238,7 @@
     selected[slot] = id;
     refreshPickers();
     status(`已导入：${res.name || file.name}`);
+    if (res.warnings) $('frameData').open = true;
     startMatch();
   }
 

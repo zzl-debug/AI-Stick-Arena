@@ -73,6 +73,12 @@ body 默认值：width 46(碰撞宽度, 24~140) height 130(60~220) crouchHeight 
   fx: { style: 'strike'|'slash'|'energy'|'fire'|'lightning'|'wind'|'ice', color: '#ff7a3d' },  // 引擎给招式加的特效风格与颜色
   fling: { vx: 7, vy: 10 }    // 只对 throw：把对方扔出去的速度
 }
+招式预算（超出部分引擎会自动削弱，并在页面「招式表」里标 ⚠，所以请自己控制在范围内）：
+- 起手下限：normal 3 帧，throw / special 4 帧，super 5 帧。
+- 一招总伤害（各 group 最大值之和 + 飞行道具伤害×hits）上限：normal = min(100, 20 + 起手×9)；special = min(180, 80 + 起手×10)；throw 130；super 400。越快的招越轻。
+- 判定框最远到身前：normal 170、throw 90、special 300、super 420 像素（飞行道具不限）。
+- 无敌只给 special（最多 10 帧）和 super（最多 20 帧）；带无敌的招收招至少 18 帧（被防必吃确反）。
+- 地面招被防后攻击方最多 +3 帧有利：blockstun ≤ (招式总帧数 − 判定框结束帧) + 3。
 throw（投技）：判定框碰到对手身体就抓住，无法防御，只能在地面抓地面上的人；判定框要短（x≈48,w≈50，只比身体接触远一点）。
 
 【五、think 的输入 view】
@@ -252,5 +258,6 @@ export default {
 ## 第三部分：本地自测
 
 1. 把文件放到 `v3/fighters/你的id.js`，在 `v3/` 下运行 `node tools/duel.js 你的id claude` 看胜负、连击、防御、投技统计。
-2. `node tools/posesheet.js 你的id` 生成 `v3/shots/poses_你的id_*.png`：每个状态、每个招式的前摇/判定/收招姿势与判定框一览。
-3. `node build.js` 后打开 `v3/index.html`，或直接在页面上用「导入」加载 .js 文件观战。
+2. `node tools/report.js 你的id` 打印帧数据体检：每招的命中/被防有利帧、总伤害、距离，以及被预算削弱的地方。
+3. `node tools/posesheet.js 你的id` 生成 `v3/shots/poses_你的id_*.png`：每个状态、每个招式的前摇/判定/收招姿势与判定框一览。
+4. `node build.js` 后打开 `v3/index.html`，或直接在页面上用「导入」加载 .js 文件观战。

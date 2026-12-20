@@ -106,6 +106,35 @@ test('the enemy view is delayed by the reaction window', () => {
   assert.notEqual(v.enemy.x, live);
 });
 
+test('overpowered moves are trimmed to the budget with explanations', () => {
+  const def = FightEngine.normFighter({
+    moves: {
+      nuke: { startup: 1, active: 3, recovery: 2, damage: 400, blockstun: 60, invuln: [1, 30], hitboxes: [{ x: 300, y: 80, w: 600, h: 80 }] },
+      dp: { kind: 'special', startup: 4, active: 8, recovery: 6, damage: 300, invuln: [1, 20], hitboxes: [{ x: 40, y: 100, w: 50, h: 100 }] }
+    }
+  }, 0);
+  const [nuke, dp] = FightEngine.moveReport(def);
+  assert.equal(nuke.startup, FightEngine.BUDGET.minStartup.normal);
+  assert.ok(nuke.damage <= FightEngine.BUDGET.damage.normal(nuke.startup));
+  assert.equal(nuke.invuln, null);
+  assert.ok(nuke.reach <= FightEngine.BUDGET.reach.normal);
+  assert.ok(nuke.onBlock <= FightEngine.BUDGET.blockAdv);
+  assert.ok(nuke.notes.length >= 4);
+  assert.deepEqual(dp.invuln, [1, FightEngine.BUDGET.invuln.special]);
+  assert.ok(dp.recovery >= FightEngine.BUDGET.invulnRecovery);
+  assert.ok(dp.damage <= FightEngine.BUDGET.damage.special(4));
+});
+
+test('built-in fighters and the guide template stay within the budget', async () => {
+  const QJS = await qjs;
+  for (const id of ['claude', 'ninja', 'template']) {
+    const l = loadFighter(QJS, id === 'template' ? guideTemplate() : fighter(id), 1, 0);
+    const notes = FightEngine.moveReport(FightEngine.normFighter(l.def, 0)).flatMap(r => r.notes);
+    l.sb.dispose();
+    assert.deepEqual(notes, [], id);
+  }
+});
+
 // ---------- sandboxed full matches ----------
 
 test('claude vs ninja is deterministic and finishes without errors', async () => {

@@ -127,6 +127,21 @@
     .result { text-align: center; }
     .result .big { font-family: var(--display); font-style: italic; font-size: 34px; letter-spacing: 1px; margin: 6px 0 2px; }
     .result .small { color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .framedata { margin-top: 14px; }
+    .framedata summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: 1px; list-style: none; }
+    .framedata summary::before { content: "▸ "; }
+    .framedata[open] summary::before { content: "▾ "; }
+    .framedata summary .warn { color: var(--gold); margin-left: 8px; letter-spacing: 0; }
+    .fd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
+    .fd-grid h4 { margin: 0 0 6px; font-size: 13px; color: var(--accent); }
+    .fd { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .fd th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+    .fd td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); font-family: ui-monospace, Consolas, monospace; }
+    .fd td:first-child { font-family: var(--cn); font-weight: 700; }
+    .fd .pos { color: #6dffb0; } .fd .neg { color: #ff7a8a; } .fd .bad { color: #ff4d6a; font-weight: 700; }
+    .fd .kind-special { color: #ffb86b; } .fd .kind-super { color: #ff6bd5; } .fd .kind-throw { color: #9fd0ff; }
+    .fd tr.note td { color: var(--gold); font-family: var(--cn); font-weight: 400; padding-top: 0; border-bottom: 0; }
+    .fd-help { margin: 10px 0 0; color: #7d6fa0; font-size: 12px; line-height: 1.7; }
     .keys { margin-top: 12px; text-align: center; color: #7d6fa0; font-size: 12px; }
     kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 11px ui-monospace, Consolas, monospace; color: #d8c8ff; }
 
@@ -201,6 +216,11 @@
       <div class="panel result" id="resultPanel"><h3>对局</h3><div class="big" id="resultBig">—</div><div class="small" id="resultSmall">比赛进行中</div></div>
       <div class="panel" id="stat1" style="--accent: var(--p2)"><h3>2P 数据</h3><div class="list"></div></div>
     </section>
+    <details class="panel framedata" id="frameData">
+      <summary>招式表 · 帧数据体检<span class="warn" id="fdWarn"></span></summary>
+      <div class="fd-grid"><div id="fd0" style="--accent: var(--p1)"></div><div id="fd1" style="--accent: var(--p2)"></div></div>
+      <p class="fd-help">命中 / 被防：招式结束后攻击方领先的帧数，正数表示攻击方先能动。被防 −6 以下通常会被对手确反。<br>⚠ 表示超出引擎预算、已被自动削弱的地方（伤害、判定距离、无敌帧、被防有利等）。</p>
+    </details>
     <div class="keys"><kbd>Space</kbd> 播放/暂停 · <kbd>←</kbd><kbd>→</kbd> 逐帧 · <kbd>R</kbd> 重赛 · <kbd>B</kbd> 判定框</div>
   </div>
 

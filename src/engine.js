@@ -89,11 +89,89 @@ const FightEngine = (() => {
     };
   }
 
+  // ---------- 招式预算：软上限，超出部分自动削弱并在 notes 里说明 ----------
+
+  const BUDGET = {
+    minStartup: { normal: 3, throw: 4, special: 4, super: 5 },
+    damage: {
+      normal: s => Math.min(100, 20 + s * 9),
+      throw: () => 130,
+      special: s => Math.min(180, 80 + s * 10),
+      super: () => 400
+    },
+    reach: { normal: 170, throw: 90, special: 300, super: 420 },
+    invuln: { normal: 0, throw: 0, special: 10, super: 20 },
+    invulnRecovery: 18,
+    blockAdv: 3
+  };
+
+  function moveDamage(m) {
+    if (m.kind === 'throw') return m.damage;
+    const groups = new Map();
+    for (const hb of m.hitboxes) groups.set(hb.group, Math.max(groups.get(hb.group) || 0, (hb.atk || m).damage));
+    let total = 0;
+    for (const v of groups.values()) total += v;
+    if (m.projectile) total += m.projectile.damage * m.projectile.hits;
+    return Math.round(total);
+  }
+
+  function applyBudget(mv, notes) {
+    const inv = BUDGET.invuln[mv.kind];
+    if (mv.invuln) {
+      if (!inv) { mv.invuln = null; notes.push('只有必杀技/超必杀可以带无敌，已移除'); }
+      else if (mv.invuln[1] - mv.invuln[0] + 1 > inv) {
+        mv.invuln = [mv.invuln[0], mv.invuln[0] + inv - 1];
+        notes.push(`无敌帧最多 ${inv} 帧，已缩短为 ${mv.invuln[0]}~${mv.invuln[1]}`);
+      }
+      if (mv.invuln && mv.recovery < BUDGET.invulnRecovery) {
+        notes.push(`带无敌的招收招至少 ${BUDGET.invulnRecovery} 帧（原 ${mv.recovery}）`);
+        mv.recovery = BUDGET.invulnRecovery;
+        mv.total = mv.startup + mv.active + mv.recovery;
+      }
+    }
+
+    const cap = BUDGET.damage[mv.kind](mv.startup);
+    const dmg = moveDamage(mv);
+    if (dmg > cap) {
+      const k = cap / dmg;
+      const scale = a => { a.damage = Math.floor(a.damage * k); };
+      scale(mv);
+      for (const hb of mv.hitboxes) if (hb.atk) scale(hb.atk);
+      if (mv.projectile) scale(mv.projectile);
+      notes.push(`总伤害 ${dmg} 超过上限 ${cap}（${mv.kind}，起手 ${mv.startup} 帧），已按比例削弱`);
+    }
+
+    const reach = BUDGET.reach[mv.kind];
+    let clipped = false;
+    for (const hb of mv.hitboxes) {
+      const right = hb.x + hb.w / 2;
+      if (right <= reach) continue;
+      const left = Math.min(hb.x - hb.w / 2, reach - 4);
+      hb.w = reach - left; hb.x = (reach + left) / 2;
+      clipped = true;
+    }
+    if (clipped) notes.push(`判定框最远只能到身前 ${reach} 像素，已截短`);
+
+    if (mv.stance !== 'air' && mv.kind !== 'throw') {
+      let capped = false;
+      for (const hb of mv.hitboxes) {
+        const a = hb.atk || mv;
+        const limit = mv.total - hb.frames[1] + BUDGET.blockAdv;
+        if (a.blockstun > limit) { a.blockstun = Math.max(0, limit); capped = true; }
+      }
+      if (capped) notes.push(`被防最多 +${BUDGET.blockAdv} 帧有利，防御硬直已下调`);
+    }
+  }
+
   function normMove(id, m) {
     if (!m || typeof m !== 'object') return null;
     const kind = MOVE_KINDS.includes(m.kind) ? m.kind : 'normal';
     const stance = ['stand', 'crouch', 'air'].includes(m.stance) ? m.stance : 'stand';
-    const startup = ci(m.startup, 1, 60, 5);
+    const notes = [];
+    const minStartup = BUDGET.minStartup[kind];
+    const rawStartup = ci(m.startup, 1, 60, 5);
+    if (rawStartup < minStartup) notes.push(`${kind} 起手至少 ${minStartup} 帧（原 ${rawStartup}）`);
+    const startup = Math.max(minStartup, rawStartup);
     const active = ci(m.active, 1, 60, 3);
     const recovery = ci(m.recovery, 0, 90, 10);
     const total = startup + active + recovery;
@@ -130,7 +208,7 @@ const FightEngine = (() => {
     const fling = m.fling && typeof m.fling === 'object' ? m.fling : {};
     const defaultCancel = kind === 'normal' ? ['special', 'super'] : kind === 'special' ? ['super'] : [];
     const cost = ci(m.cost, 0, CFG.meterMax, kind === 'super' ? CFG.superCost : 0);
-    return {
+    const mv = {
       id, name: str(m.name, id, 14), kind, stance, startup, active, recovery, total,
       ...atk,
       hitboxes, hurtboxes, motion, projectile,
@@ -143,6 +221,31 @@ const FightEngine = (() => {
       },
       fling: { vx: cn(fling.vx, -20, 20, 7), vy: cn(fling.vy, 0, 24, 10) }
     };
+    applyBudget(mv, notes);
+    mv.notes = notes;
+    return mv;
+  }
+
+  // 帧数据体检：命中/被防后的有利帧（正数 = 攻击方先能动）、总伤害、距离与预算调整说明。
+  function moveReport(def) {
+    return Object.values(def.moves).map(m => {
+      const melee = m.kind !== 'throw' && m.hitboxes.length > 0;
+      const last = m.hitboxes.reduce((f, hb) => Math.max(f, hb.frames[1]), 0);
+      const lastAtk = melee ? (m.hitboxes.find(hb => hb.frames[1] === last).atk || m) : null;
+      const ground = m.stance !== 'air';
+      return {
+        id: m.id, name: m.name, kind: m.kind, stance: m.stance,
+        startup: m.startup, active: m.active, recovery: m.recovery, total: m.total,
+        damage: moveDamage(m),
+        onHit: melee && ground ? lastAtk.hitstun - (m.total - last) : null,
+        onBlock: melee && ground ? lastAtk.blockstun - (m.total - last) : null,
+        guard: m.kind === 'throw' ? 'throw' : m.guard,
+        reach: m.hitboxes.length ? Math.round(Math.max(...m.hitboxes.map(b => b.x + b.w / 2))) : null,
+        projectile: !!m.projectile,
+        invuln: m.invuln, cost: m.cost,
+        notes: m.notes
+      };
+    });
   }
 
   function normFighter(raw, slot) {
@@ -1017,7 +1120,7 @@ const FightEngine = (() => {
     };
   }
 
-  return { CFG, createMatch, normFighter, moveSummary, BASIC_ACTIONS: [...BASIC_ACTIONS] };
+  return { CFG, BUDGET, createMatch, normFighter, moveSummary, moveReport, BASIC_ACTIONS: [...BASIC_ACTIONS] };
 })();
 
 if (typeof module !== 'undefined') module.exports = FightEngine;
