@@ -475,6 +475,7 @@ const ArenaRender = (() => {
             return { tag: '防住', color: '#7fc8ff', text: `${B} 挡下 ${A} 的「${e.name}」，${A} 收招时可能被反打`, pri: 2 };
           return null;
         }
+        case 'whiff': return { tag: '挥空', color: '#c9c3d9', text: `${name(e.owner)} 的「${e.name}」打空了，收招变慢，是反击的机会`, pri: 1 };
         case 'tech': return { tag: '拆投', color: '#9fd0ff', text: '双方同时出投，互相弹开', pri: 3 };
         case 'clash': return { tag: '相杀', color: '#ffffff', text: '两个飞行道具撞在一起，互相抵消', pri: 1 };
         case 'super': return { tag: '超必杀', color: color(e.owner), text: `${name(e.owner)} 消耗气槽发动「${e.name}」`, pri: 4 };

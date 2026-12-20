@@ -10,7 +10,7 @@ const FightEngine = (() => {
     roundFrames: 60 * 60,
     roundsToWin: 2,
     maxRounds: 5,
-    maxHp: 1000,
+    maxHp: 1500,
     meterMax: 200,
     superCost: 100,
     reactionDelay: 12,
@@ -28,6 +28,8 @@ const FightEngine = (() => {
     wakeupFrames: 18,
     throwHoldFrames: 24,
     techFrames: 16,
+    whiffRecovery: 8,
+    blockPush: 1.7,
     maxProjectiles: 3,
     startGap: 300,
     maxErrors: 180
@@ -368,6 +370,14 @@ const FightEngine = (() => {
       return 'recovery';
     }
 
+    function whiffable(m) {
+      return (m.kind === 'normal' || m.kind === 'special') && m.stance !== 'air' && !m.projectile && m.hitboxes.length > 0;
+    }
+
+    function moveTotal(mv) {
+      return mv.m.total + Math.ceil(mv.whiff / 2);
+    }
+
     function lastHitFrame(m) {
       let f = m.startup + m.active;
       for (const hb of m.hitboxes) f = Math.max(f, hb.frames[1]);
@@ -488,7 +498,7 @@ const FightEngine = (() => {
       if (!airborne) { faceOpponent(p); p.vx = 0; p.vy = 0; }
       else p.airMoveUsed = true;
       setState(p, 'move');
-      p.move = { id, m, frame: 0, groups: new Set(), connected: null, hold: 0 };
+      p.move = { id, m, frame: 0, groups: new Set(), connected: null, hold: 0, whiff: 0 };
       p.buffer = null;
       if (m.kind === 'special') stats[p.i].specials++;
       emit({ type: 'move', owner: p.i, id, name: m.name, kind: m.kind, cancel: !!viaCancel });
@@ -585,8 +595,19 @@ const FightEngine = (() => {
     function advanceMove(p) {
       const mv = p.move, m = mv.m;
       if (mv.hold > 0) { mv.hold--; return; }
+      const finish = () => setState(p, p.y > 0 ? 'fall' : 'idle');
+      // A whiffed ground normal/special plays its recovery at half speed (cfg.whiffRecovery extra frames).
+      if (mv.whiff > 0) {
+        mv.whiff--;
+        if (mv.frame >= m.total) { if (mv.whiff === 0) finish(); return; }
+        if (mv.whiff % 2 === 1) return;
+      }
       mv.frame++;
       const f = mv.frame;
+      if (f === lastHitFrame(m) + 1 && !mv.connected && f < m.total && p.y <= 0 && whiffable(m)) {
+        mv.whiff = cfg.whiffRecovery * 2;
+        emit({ type: 'whiff', owner: p.i, id: mv.id, name: m.name, x: r2(p.x) });
+      }
       let dyOverride = null;
       for (const s of m.motion) {
         if (f < s.frames[0] || f > s.frames[1]) continue;
@@ -607,10 +628,7 @@ const FightEngine = (() => {
       }
       if (p.y < 0) p.y = 0;
       if (m.projectile && f === m.projectile.frame) spawnProjectile(p, m);
-      if (f >= m.total) {
-        if (p.y > 0) setState(p, 'fall');
-        else setState(p, 'idle');
-      }
+      if (f >= m.total && mv.whiff === 0) finish();
     }
 
     function releaseThrow(att, def) {
@@ -773,7 +791,7 @@ const FightEngine = (() => {
         def.hp = Math.max(0, def.hp - chip);
         setState(def, 'blockstun', Math.max(1, atk.blockstun));
         def.stunMax = def.timer;
-        def.slide = dir * Math.max(2.5, Math.abs(atk.knockback) * 1.15);
+        def.slide = dir * Math.max(4, Math.abs(atk.knockback) * cfg.blockPush);
         def.slideSrc = s.proj ? -1 : att.i;
         gainMeter(att, atk.damage * 0.04 + 1);
         gainMeter(def, atk.damage * 0.06);
@@ -976,7 +994,7 @@ const FightEngine = (() => {
         inCorner: Math.abs(p.x) > cfg.stageHalf - p.b.width / 2 - 70,
         move: p.move ? {
           id: p.move.id, name: p.move.m.name, kind: p.move.m.kind, frame: p.move.frame,
-          phase: phaseOf(p.move), total: p.move.m.total, connected: p.move.connected
+          phase: phaseOf(p.move), total: moveTotal(p.move), connected: p.move.connected, whiffed: p.move.whiff > 0
         } : null
       };
     }
@@ -1002,7 +1020,7 @@ const FightEngine = (() => {
         p: P.map(p => ({
           x: r2(p.x), y: r2(p.y), vx: r2(p.vx), vy: r2(p.vy), f: p.facing,
           st: p.state, sf: p.sf, hp: p.hp, red: Math.round(p.redHp), m: Math.round(p.meter), w: p.wins,
-          mv: p.move ? { id: p.move.id, fr: p.move.frame, ph: phaseOf(p.move), c: p.move.connected, hold: p.move.hold > 0 } : null,
+          mv: p.move ? { id: p.move.id, fr: p.move.frame, ph: phaseOf(p.move), c: p.move.connected, hold: p.move.hold > 0, wh: p.move.whiff > 0 } : null,
           stun: p.state === 'hitstun' || p.state === 'blockstun' ? Math.max(0, p.timer - p.sf) : 0,
           sm: p.stunMax, fl: p.flash, inv: isInvuln(p), g: p.guardHold,
           combo: p.combo, cd: p.comboDmg, h: curHeight(p), jg: p.juggle,

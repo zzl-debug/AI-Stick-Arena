@@ -151,6 +151,7 @@ for (const id in MOVES) {
   const travel = (m.motion || []).reduce((s, mo) => s + (mo.dx || 0) * Math.max(0, Math.min(mo.frames[1], first) - mo.frames[0] + 1), 0);
   REACH[id] = Math.max(...m.hitboxes.map(b => b.x + b.w / 2)) + travel - 6;
 }
+const WHIFF = 8;
 const PUNISHERS = ['heavy', 'chain', 'push', 'low', 'tap']
   .map(id => ({ id, startup: MOVES[id].startup, reach: REACH[id] }));
 
@@ -319,7 +320,7 @@ export default {
       jumps: 0, gHi: 1, gLo: 1, turtle: 0, close: 1, highSeen: 0, lowSeen: 0, pokes: 0, wakeAtk: 0, wakeCalm: 1,
       tapChain: 0, lastToken: -999, lastHook: -999, hookHit: -999, adv: -999, stunAt: -999,
       shotPlan: null, shotAct: null, projKey: null, projAct: null, cur: null, threat: reach, throws: 0,
-      kbKey: null, kbT: -999, kbAmt: 0, stunPlanAt: -999, stunPlan: null
+      kbKey: null, kbT: -999, kbAmt: 0, stunPlanAt: -999, stunPlan: null, whiffPunish: 0
     };
   },
 
@@ -422,6 +423,14 @@ export default {
       const p = punisher(remaining, eff, s.meter);
       if (p) return p;
     }
+    // 7b. They swung at air from outside their reach: a whiffed normal recovers 8 frames slower.
+    // Wait until its active frames are really over, then go.
+    if (e.move && em && em.kind === 'normal' && em.stance !== 'air' && !e.move.connected && em.reach && eff > em.reach + 8 &&
+        e.move.frame + v.reactionDelay > em.startup + em.active) {
+      const total = e.move.whiffed ? e.move.total : em.total + WHIFF;
+      const p = punisher(total - (e.move.frame + v.reactionDelay), eff, s.meter);
+      if (p) { mem.whiffPunish++; return p; }
+    }
 
     // 8. Incoming attack. A projectile move is dangerous until its shot shows up in my (late) view;
     // rushing specials travel, so their hitbox reach understates them.
@@ -483,17 +492,34 @@ export default {
       if (R < 0.26) return hold(preGuard(mem), 8);
       return hold(leading ? 'back' : 'forward', 10);
     }
-    // Mid range: outside both our pokes. Walk in carefully, bait, or snipe with the tool call.
-    const far = Math.max(mem.reach, REACH.heavy) + 30;
+    // Footsies. `edge` is where their best grounded hit stops reaching me. I dance on that line
+    // (walking back also blocks), let them swing at air, and only poke when mine outranges theirs
+    // or they walk into it.
+    const edge = mem.threat + 14;
     const danger = eff < mem.threat + 30;
-    if (eff > far) {
-      if (R < 0.06 && t - mem.lastHook > 90 && eff < REACH.hook) { mem.lastHook = t; return 'hook'; }
-      if (R < 0.1 && !leading) return 'jump_forward';
-      if (R < 0.18 && !danger) return 'dash_forward';
-      if (R < (danger ? 0.5 : 0.36)) return hold(preGuard(mem), 8);
-      return hold(leading && R < 0.7 ? 'back' : 'forward', danger ? 4 : 8);
+    const longPoke = ['heavy', 'push', 'sweep', 'low'].find(id => eff <= REACH[id]);
+    if (eff > edge + 50) {
+      if (R < 0.05 && t - mem.lastHook > 90 && eff < REACH.hook) { mem.lastHook = t; return 'hook'; }
+      if (R < 0.06 && !leading) return 'jump_forward';
+      if (R < 0.14) return 'dash_forward';
+      if (R < 0.26) return hold(preGuard(mem), 8);
+      return hold('forward', 6 + Math.floor(R * 8));
     }
-
+    if (eff > edge - 15) {
+      if (e.state === 'walk_f' && longPoke && R < 0.5) return longPoke;
+      if (s.inCorner && R < 0.3) return R < 0.15 ? 'jump_forward' : 'dash_forward';
+      const pick = R;
+      if (pick < 0.3) return hold('back', 6 + Math.floor(R * 20));
+      if (pick < 0.55) return hold('forward', 4 + Math.floor(R * 6));
+      if (pick < 0.68) return hold(preGuard(mem), 8);
+      if (pick < 0.76) return hold('idle', 6);
+      if (pick < 0.86 && longPoke) return longPoke;
+      if (pick < 0.9 && t - mem.lastHook > 90 && eff < REACH.hook) { mem.lastHook = t; return 'hook'; }
+      if (pick < 0.95) return 'dash_forward';
+      return leading ? hold('back', 10) : 'jump_forward';
+    }
+    // Inside their range: either fight (below) or walk back out, blocking as I go.
+    if (!s.inCorner && t - mem.stunAt >= 10 && R < (leading ? 0.3 : 0.16)) return hold('back', 10);
     // Just out of blockstun or wakeup I'm usually at a disadvantage: respect it,
     // unless they love to throw me there, then beat the throw with my faster grab / palm.
     const throwy = Math.min(1, mem.throws / 5);

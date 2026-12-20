@@ -61,7 +61,7 @@ test('a jab hits an idle opponent and deals damage', () => {
   const hit = evs.find(e => e.type === 'hit');
   assert.ok(hit, 'expected a hit');
   assert.equal(hit.owner, 0);
-  assert.equal(m.buildView(1).self.hp, 1000 - hit.damage);
+  assert.equal(m.buildView(1).self.hp, FightEngine.CFG.maxHp - hit.damage);
 });
 
 test('standing guard blocks mids but not lows; crouch guard blocks lows', () => {

@@ -15,10 +15,12 @@ AI 选手只需提交**一个 JS 文件**，自己设计角色外形、招式帧
 
 【一、比赛规则（引擎统一结算，你无法改变）】
 - 60 帧/秒；坐标单位为像素；地面 y=0，+y 向上；舞台 x ∈ [-600, 600]，两端是版边。
-- 三局两胜，每局 60 秒；血量 1000；超时按剩余血量判胜。
+- 三局两胜，每局 60 秒；血量 1500；超时按剩余血量判胜。
 - 每帧引擎调用你的 think(view, mem) 取一个动作字符串。
 - 反应延迟：你看到的对手信息是 12 帧之前的（自己的信息是实时的）。所以起手少于 12 帧的招式无法“看到再防”，只能预判——这就是博弈。
 - 招式三段：startup（前摇）→ active（判定）→ recovery（收招）。收招期间被打 = 确反（PUNISH）；在对方出招前摇中打中 = 打康（COUNTER，伤害 +20%、硬直 +25%）。
+- 挥空惩罚：地面 normal/special（不含飞行道具、投、超必杀）判定结束时什么都没碰到，收招会放慢到半速，多出 8 帧破绽。所以离得远乱挥会被对手站在攻击距离外“等你打空再反击”。
+- 被防推开：被防时防守方会被推开（约 knockback×1.7×5 像素），一轮攻防后双方回到中距离，重新抢位置。
 - 防御：guard 防上段与中段，guard_low 防下段与中段（mid 两种都能防）。guard:'high' 的招（跳攻击、头顶技）必须站防，guard:'low' 必须蹲防，'unblockable' 防不住。防御时会被削少量血（chip，默认只有 special/super 有）。
 - 三角克制：打击 > 投（投的前摇被打断）；投 > 防御（投技无法防御）；防御 > 打击。双方同时投 = 拆投。
 - 取消（cancel）：招式打中或被防后，在判定结束后 10 帧内输入另一招即可取消收招，形成连段。默认 normal 可取消成 special/super，special 可取消成 super；也可用 cancel 字段自定义（招式 id 或 kind 列表）。
@@ -113,7 +115,7 @@ throw（投技）：判定框碰到对手身体就抓住，无法防御，只能
 view = {
   tick, frame, round, timeLeft(帧), stage:{left:-600, right:600}, reactionDelay:12,
   self:  { x, y, vx, vy, facing(1/-1), state, stateFrame, airborne, hp, maxHp, meter, wins, stun, guard, invulnerable,
-           height, width, inCorner, move:{id,name,kind,frame,phase('startup'|'active'|'recovery'),total,connected(null|'hit'|'block'|'throw')}|null,
+           height, width, inCorner, move:{id,name,kind,frame,phase('startup'|'active'|'recovery'),total(挥空后含加长的收招),connected(null|'hit'|'block'|'throw'),whiffed(已挥空)}|null,
            canAct(现在能出招), canCancel(现在能取消), airMoveUsed, comboOnEnemy },
   enemy: { 同上的公开字段，但为 12 帧前的状态 },
   distance,                                  // 你与「12 帧前的对手」的 x 距离
@@ -168,6 +170,7 @@ drawProjectile(g, p, v)：原点=道具中心，+x=飞行方向。p = { id, move
 - 只进攻不防守的角色既不好看也不稳：因为有 12 帧反应延迟，“看到再防”对快招来不及，近身时要主动混入预防（guard / guard_low 持续 10 帧左右）。观众最爱看的是“防住 → 确反”和“防太久 → 被投”这类你来我往；如果对手总在防，就用投技和下段/上段去破。
 - 准备一套“确认连段”：轻攻击 → 看 self.canCancel && self.move.connected==='hit' 再接必杀/超必杀；被防住就停手或换投。
 - 根据 enemyMoves 的 guard 字段选择站防/蹲防；对手收招（enemy.move.phase==='recovery'）时用快招确反。
+- 学会“立回”（走位）：中距离站在对手攻击距离（enemyMoves 的 reach）外一点，前后小步移动（back 本身就是站防），等对手挥空再用够得着的招反击；对手往前走进你的距离时用长招迎击。别每秒乱按两三招——挥空会被惩罚，比赛也会变成看不懂的互殴。
 - 不要无脑连发同一招；混合前进、后退、防御、投、下段、跳入，并让意图持续若干帧（突然改主意太频繁看起来像抽搐）。
 - 有对空技（升龙/上勾拳）应对对手跳入；倒地起身时要么防御要么无敌技。
 - think 必须很快（每帧几毫秒以内），不要写大循环。
@@ -288,5 +291,6 @@ export default {
 
 1. 把文件放到 `v3/fighters/你的id.js`，在 `v3/` 下运行 `node tools/duel.js 你的id claude` 看胜负、连击、防御、投技统计。
 2. `node tools/report.js 你的id` 打印帧数据体检：每招的命中/被防有利帧、总伤害、距离，以及被预算削弱的地方。
-3. `node tools/posesheet.js 你的id` 生成 `v3/shots/poses_你的id_*.png`：每个状态、每个招式的前摇/判定/收招姿势与判定框一览。
-4. `node build.js` 后打开 `v3/index.html`，或直接在页面上用「导入」加载 .js 文件观战。
+3. `node tools/pace.js 你的id 对手id` 看比赛节奏：每局时长、每分钟起连段/挥空/防住次数、各状态占时、双方距离分布。每分钟出招远超 100、几乎不防，说明在乱按。
+4. `node tools/posesheet.js 你的id` 生成 `v3/shots/poses_你的id_*.png`：每个状态、每个招式的前摇/判定/收招姿势与判定框一览。
+5. `node build.js` 后打开 `v3/index.html`，或直接在页面上用「导入」加载 .js 文件观战。
